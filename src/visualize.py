@@ -1,113 +1,147 @@
+import argparse
 import os
 import time
-import numpy as np
-from stable_baselines3 import PPO, DQN
+
+from stable_baselines3 import DQN, PPO
+
+from baseline import HeuristicAgent, NearestTargetAgent
 from env import RobotCollectorEnv
-from baseline import HeuristicAgent
 
-def clear_screen():
-    os.system('cls' if os.name == 'nt' else 'clear')
 
-def run_visualization(agent_type, seed=2026):
-    env = RobotCollectorEnv()
-    obs, _ = env.reset(seed=seed)
-    done = False
-    
-    agent = None
-    if agent_type == "ppo":
-        model_path = f"models/ppo_seed_{seed}"
-        if os.path.exists(model_path + ".zip"):
-            agent = PPO.load(model_path)
-            print(f"Carregando PPO da Semente {seed}...")
-        else:
-            print(f"Modelo PPO para semente {seed} não encontrado!")
-            return
-    elif agent_type == "dqn":
-        model_path = f"models/dqn_seed_{seed}"
-        if os.path.exists(model_path + ".zip"):
-            agent = DQN.load(model_path)
-            print(f"Carregando DQN da Semente {seed}...")
-        else:
-            print(f"Modelo DQN para semente {seed} não encontrado!")
-            return
-    elif agent_type == "heuristic":
-        agent = HeuristicAgent(env)
-        print("Usando Agente Heurístico...")
-    else:
-        print("Usando Agente Aleatório...")
+ACTION_NAMES = [
+    "UP",
+    "DOWN",
+    "LEFT",
+    "RIGHT",
+    "COLLECT",
+    "RECHARGE",
+    "WAIT",
+]
 
-    time.sleep(1.5)
-    total_reward = 0
-    
-    while not done:
-        clear_screen()
-        print(f"=== Visualização: Robô Coletor ({agent_type.upper()}) ===")
-        print("Legenda: R = Robô | C = Carregador | T = Alvo | # = Obstáculo | . = Espaço Vazio\n")
-        
-        env.render()
-        
-        # Obter ação do agente correspondente
-        if agent_type in ["ppo", "dqn"] and agent is not None:
-            action, _ = agent.predict(obs, deterministic=True)
-        elif agent_type == "heuristic" and agent is not None:
-            action = agent.get_action()
+
+def load_agent(agent_type, env, scenario, model_seed):
+    if agent_type == "heuristic":
+        return HeuristicAgent(env)
+    if agent_type == "nearest":
+        return NearestTargetAgent(env)
+    if agent_type == "random":
+        return None
+
+    model_path = os.path.join(
+        "models", scenario, f"{agent_type}_seed_{model_seed}"
+    )
+    if not os.path.exists(model_path + ".zip"):
+        raise FileNotFoundError(
+            f"Model not found: {model_path}.zip. Train it with "
+            f"'python src/train.py --scenario {scenario}'."
+        )
+    model_class = PPO if agent_type == "ppo" else DQN
+    model = model_class.load(model_path)
+    if model.observation_space.shape != env.observation_space.shape:
+        raise ValueError(
+            f"Incompatible model observation {model.observation_space.shape}; "
+            f"the current environment uses {env.observation_space.shape}. "
+            "Retrain the model with the current code."
+        )
+    return model
+
+
+def run_visualization(
+    agent_type,
+    scenario="random_all",
+    evaluation_seed=2026,
+    model_seed=2026,
+    delay=0.25,
+    text_mode=False,
+):
+    render_mode = "ansi" if text_mode else "human"
+    env = RobotCollectorEnv(scenario=scenario, render_mode=render_mode)
+    env.action_space.seed(evaluation_seed)
+    obs, _ = env.reset(seed=evaluation_seed)
+    agent = load_agent(agent_type, env, scenario, model_seed)
+    terminated = False
+    truncated = False
+    total_reward = 0.0
+    recharge_count = 0
+
+    try:
+        while not (terminated or truncated):
+            if text_mode:
+                print(env.render())
+            else:
+                env.render()
+
+            if agent_type in {"ppo", "dqn"}:
+                action, _ = agent.predict(obs, deterministic=True)
+                action = int(action)
+            elif agent is not None:
+                action = agent.get_action()
+            else:
+                action = env.action_space.sample()
+
+            obs, reward, terminated, truncated, info = env.step(action)
+            total_reward += reward
+            recharge_count += int(info["recharged"])
+            print(
+                f"Step {env.steps_taken:03d} | {ACTION_NAMES[action]:8s} | "
+                f"reward={reward:7.2f} | battery={env.battery:02d} | "
+                f"targets={info['active_targets']}"
+            )
+            if delay > 0:
+                time.sleep(delay)
+
+        if text_mode:
+            print(env.render())
         else:
-            action = env.action_space.sample()
-            
-        action_name = ["UP", "DOWN", "LEFT", "RIGHT", "COLLECT", "RECHARGE", "WAIT"][action]
-        print(f"Ação decidida pelo agente: {action_name}")
-        
-        obs, reward, term, trunc, _ = env.step(action)
-        total_reward += reward
-        done = term or trunc
-        
-        print(f"Recompensa recebida: {reward:.2f} | Recompensa Total: {total_reward:.2f}")
-        time.sleep(0.6)
-        
-    clear_screen()
-    print(f"=== Fim do Episódio ({agent_type.upper()}) ===")
-    env.render()
-    
-    is_success = term and not any(env.targets_active) and env.battery > 0
-    if is_success:
-        print(f"🎉 SUCESSO! O robô coletou todos os alvos e sobreviveu!")
-    elif env.battery <= 0:
-        print(f"💀 FRACASSO! A bateria descarregou totalmente!")
-    else:
-        print(f"⌛ FIM DE TEMPO! O limite máximo de passos foi atingido.")
-        
-    print(f"Recompensa acumulada final: {total_reward:.2f}")
-    input("\nPressione Enter para continuar...")
+            env.render()
+            time.sleep(max(delay, 1.0))
+        outcome = (
+            "SUCCESS"
+            if info["is_success"]
+            else "BATTERY FAILURE"
+            if info["battery_depleted"]
+            else "TIME LIMIT"
+        )
+        print(
+            f"{outcome} | total_reward={total_reward:.2f} | "
+            f"steps={env.steps_taken} | recharges={recharge_count}"
+        )
+    finally:
+        env.close()
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description="Visual demonstration of the Robot Collector environment."
+    )
+    parser.add_argument(
+        "--agent",
+        choices=["random", "nearest", "heuristic", "ppo", "dqn"],
+        default="heuristic",
+    )
+    parser.add_argument(
+        "--scenario",
+        choices=RobotCollectorEnv.SCENARIOS,
+        default="random_all",
+    )
+    parser.add_argument("--seed", type=int, default=2026)
+    parser.add_argument("--model-seed", type=int, default=2026)
+    parser.add_argument("--delay", type=float, default=0.25)
+    parser.add_argument(
+        "--text",
+        action="store_true",
+        help="Use terminal rendering instead of the PyGame window.",
+    )
+    return parser.parse_args()
+
 
 if __name__ == "__main__":
-    while True:
-        clear_screen()
-        print("="*50)
-        print(" SELETOR DE VISUALIZAÇÃO DO ROBÔ COLETOR ")
-        print("="*50)
-        print("Escolha qual agente deseja assistir:")
-        print("1. Agente Heurístico (BFS + Regra de Bateria)")
-        print("2. Agente PPO (Semente 2026 - Alta taxa de sucesso)")
-        print("3. Agente PPO (Semente 42 - Comportamento com Falha)")
-        print("4. Agente DQN (Semente 2026)")
-        print("5. Agente Aleatório (Random)")
-        print("6. Sair")
-        print("="*50)
-        
-        choice = input("Opção (1-6): ").strip()
-        if choice == "1":
-            run_visualization("heuristic")
-        elif choice == "2":
-            run_visualization("ppo", seed=2026)
-        elif choice == "3":
-            run_visualization("ppo", seed=42)
-        elif choice == "4":
-            run_visualization("dqn", seed=2026)
-        elif choice == "5":
-            run_visualization("random")
-        elif choice == "6":
-            print("Encerrando visualização. Até mais!")
-            break
-        else:
-            print("Opção inválida! Pressione Enter para tentar novamente...")
-            time.sleep(1.5)
+    args = parse_args()
+    run_visualization(
+        args.agent,
+        scenario=args.scenario,
+        evaluation_seed=args.seed,
+        model_seed=args.model_seed,
+        delay=args.delay,
+        text_mode=args.text,
+    )

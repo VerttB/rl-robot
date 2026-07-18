@@ -1,94 +1,139 @@
+import argparse
+import csv
 import os
 import time
+
 import torch
-
-# Força PyTorch a rodar em thread única na CPU
-# Isso evita o overhead massivo de escalonamento de threads e acelera o treino em até 10x para redes pequenas.
-torch.set_num_threads(1)
-torch.set_num_interop_threads(1)
-
-from stable_baselines3 import PPO, DQN
+from stable_baselines3 import DQN, PPO
 from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.utils import set_random_seed
+
 from env import RobotCollectorEnv
 
-def train_agents():
-    # Sementes experimentais obrigatórias
-    seeds = [42, 100, 2026, 777, 999]
-    total_timesteps = 75000  # 75k passos por semente
-    
-    os.makedirs("models", exist_ok=True)
-    os.makedirs("results", exist_ok=True)
-    
-    # ------------------
-    # Treinamento PPO
-    # ------------------
-    print("=== Iniciando Treinamento do PPO (Single-Thread) ===")
-    for seed in seeds:
-        print(f"Treinando PPO - Semente {seed}...")
-        set_random_seed(seed)
-        
-        raw_env = RobotCollectorEnv()
-        log_file = f"results/ppo_seed_{seed}"
-        env = Monitor(raw_env, log_file)
-        
-        model = PPO(
-            "MlpPolicy", 
-            env, 
-            verbose=0, 
-            learning_rate=1e-3,
-            policy_kwargs=dict(net_arch=dict(pi=[64, 64], vf=[64, 64])),
-            n_steps=1024,
-            batch_size=64,
-            gamma=0.99,
-            ent_coef=0.01,
-            seed=seed
+
+SEEDS = [42, 100, 2026, 777, 999]
+
+
+def save_training_metadata(
+    result_dir, scenario, algorithm, seed, timesteps, duration
+):
+    path = os.path.join(result_dir, "training_times.csv")
+    fieldnames = [
+        "scenario",
+        "algorithm",
+        "seed",
+        "timesteps",
+        "duration_seconds",
+    ]
+    rows = []
+    if os.path.exists(path):
+        with open(path, newline="", encoding="utf-8") as handle:
+            rows = list(csv.DictReader(handle))
+    rows = [
+        row
+        for row in rows
+        if not (
+            row["algorithm"] == algorithm
+            and int(row["seed"]) == seed
         )
-        
-        start_time = time.time()
-        model.learn(total_timesteps=total_timesteps)
-        duration = time.time() - start_time
-        
-        model.save(f"models/ppo_seed_{seed}")
-        print(f"PPO Semente {seed} salvo! Tempo: {duration:.1f}s")
-        
-    # ------------------
-    # Treinamento DQN
-    # ------------------
-    print("\n=== Iniciando Treinamento do DQN (Single-Thread) ===")
-    for seed in seeds:
-        print(f"Treinando DQN - Semente {seed}...")
-        set_random_seed(seed)
-        
-        raw_env = RobotCollectorEnv()
-        log_file = f"results/dqn_seed_{seed}"
-        env = Monitor(raw_env, log_file)
-        
-        model = DQN(
-            "MlpPolicy",
-            env,
-            verbose=0,
-            learning_rate=1e-3,
-            policy_kwargs=dict(net_arch=[64, 64]),
-            buffer_size=30000,
-            learning_starts=1000,
-            batch_size=64,
-            gamma=0.99,
-            exploration_fraction=0.2,
-            exploration_final_eps=0.02,
-            target_update_interval=500,
-            train_freq=4,  # Frequência equilibrada para maior estabilidade sob obstáculos
-            seed=seed
-        )
-        
-        start_time = time.time()
-        model.learn(total_timesteps=total_timesteps)
-        duration = time.time() - start_time
-        
-        model.save(f"models/dqn_seed_{seed}")
-        print(f"DQN Semente {seed} salvo! Tempo: {duration:.1f}s")
-        
-    print("\nTreinamento de todos os modelos concluído com sucesso!")
+    ]
+    rows.append(
+        {
+            "scenario": scenario,
+            "algorithm": algorithm,
+            "seed": seed,
+            "timesteps": timesteps,
+            "duration_seconds": f"{duration:.6f}",
+        }
+    )
+    with open(path, "w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def train_agents(scenario="random_all", total_timesteps=75_000):
+    torch.set_num_threads(1)
+    torch.set_num_interop_threads(1)
+
+    model_dir = os.path.join("models", scenario)
+    result_dir = os.path.join("results", scenario)
+    os.makedirs(model_dir, exist_ok=True)
+    os.makedirs(result_dir, exist_ok=True)
+
+    for algorithm in ("ppo", "dqn"):
+        print(f"=== Treinamento {algorithm.upper()} | {scenario} ===")
+        for seed in SEEDS:
+            set_random_seed(seed)
+            raw_env = RobotCollectorEnv(scenario=scenario)
+            raw_env.reset(seed=seed)
+            monitor_path = os.path.join(
+                result_dir, f"{algorithm}_seed_{seed}"
+            )
+            env = Monitor(raw_env, monitor_path)
+
+            if algorithm == "ppo":
+                model = PPO(
+                    "MlpPolicy",
+                    env,
+                    verbose=0,
+                    learning_rate=1e-3,
+                    policy_kwargs={
+                        "net_arch": {"pi": [64, 64], "vf": [64, 64]}
+                    },
+                    n_steps=1024,
+                    batch_size=64,
+                    gamma=0.99,
+                    ent_coef=0.01,
+                    seed=seed,
+                )
+            else:
+                model = DQN(
+                    "MlpPolicy",
+                    env,
+                    verbose=0,
+                    learning_rate=1e-3,
+                    policy_kwargs={"net_arch": [64, 64]},
+                    buffer_size=30_000,
+                    learning_starts=1_000,
+                    batch_size=64,
+                    gamma=0.99,
+                    exploration_fraction=0.2,
+                    exploration_final_eps=0.02,
+                    target_update_interval=500,
+                    train_freq=4,
+                    seed=seed,
+                )
+
+            start = time.time()
+            model.learn(total_timesteps=total_timesteps)
+            duration = time.time() - start
+            model.save(
+                os.path.join(model_dir, f"{algorithm}_seed_{seed}")
+            )
+            save_training_metadata(
+                result_dir,
+                scenario,
+                algorithm,
+                seed,
+                total_timesteps,
+                duration,
+            )
+            env.close()
+            print(f"Seed {seed}: {duration:.1f}s")
+
+
+def parse_args():
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--scenario",
+        choices=RobotCollectorEnv.SCENARIOS,
+        default="random_all",
+    )
+    parser.add_argument("--timesteps", type=int, default=75_000)
+    return parser.parse_args()
+
 
 if __name__ == "__main__":
-    train_agents()
+    args = parse_args()
+    train_agents(args.scenario, args.timesteps)
