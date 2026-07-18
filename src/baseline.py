@@ -41,32 +41,41 @@ class HeuristicAgent:
         ]
         active_targets = [t for t in targets if t[2]]
 
+        # 1. Action: Collect if standing on an active target
+        for idx, pos in enumerate(self.env.target_positions):
+            if self.env.targets_active[idx] and rx == pos[0] and ry == pos[1]:
+                return 4  # COLLECT action
+
+        # 2. Action: Recharge if standing on charger and battery is low
+        if rx == charger[0] and ry == charger[1] and battery < self.env.max_battery:
+            return 5  # RECHARGE action
+
         # Calculate path to charger
         path_to_charger = self.find_path((rx, ry), charger, obstacles)
         dist_to_charger = len(path_to_charger) - 1 if path_to_charger else (abs(rx - charger[0]) + abs(ry - charger[1]))
 
-        # Define safety battery threshold (distance + buffer)
+        # Define safety battery threshold (distance + buffer for Recharge action step)
         safety_threshold = dist_to_charger + 2
 
-        # 1. If no active targets left, head back to charger to complete episode
+        # 3. Navigation: If no active targets left, head back to charger
         if not active_targets:
             if rx == charger[0] and ry == charger[1]:
-                return 4  # Wait (at base, episode should end)
+                return 6  # Wait (at base, episode should end)
             
             if path_to_charger and len(path_to_charger) > 1:
                 return self._get_move_action((rx, ry), path_to_charger[1])
             return self._get_manhattan_move((rx, ry), charger)
 
-        # 2. If battery is low, head to charger to recharge
+        # 4. Navigation: If battery is low, head to charger to recharge
         if battery <= safety_threshold:
             if rx == charger[0] and ry == charger[1]:
-                return 4  # Already at charger (automatic recharge occurs)
+                return 6  # Wait/Idle (should have recharged already, fallback)
             
             if path_to_charger and len(path_to_charger) > 1:
                 return self._get_move_action((rx, ry), path_to_charger[1])
             return self._get_manhattan_move((rx, ry), charger)
 
-        # 3. Find the closest active target
+        # 5. Navigation: Find the closest active target
         closest_target = None
         min_dist = float('inf')
         best_path = None
@@ -88,12 +97,12 @@ class HeuristicAgent:
         if closest_target is None:
             # Fallback if no target path is found
             if rx == charger[0] and ry == charger[1]:
-                return 4
+                return 6
             if path_to_charger and len(path_to_charger) > 1:
                 return self._get_move_action((rx, ry), path_to_charger[1])
-            return 4
+            return 6
 
-        # 4. Move along the path to the closest target
+        # Move along the path to the closest target
         if best_path and len(best_path) > 1:
             next_step = best_path[1]
             return self._get_move_action((rx, ry), next_step)
@@ -107,7 +116,7 @@ class HeuristicAgent:
         if dx == 1:  return 1  # Down
         if dy == -1: return 2  # Left
         if dy == 1:  return 3  # Right
-        return 4  # Wait/Idle fallback
+        return 6  # Wait/Idle fallback
 
     def _get_manhattan_move(self, curr, goal):
         dx = goal[0] - curr[0]
@@ -137,7 +146,7 @@ if __name__ == "__main__":
         total_reward += reward
         done = term or trunc
         
-        action_name = ["UP", "DOWN", "LEFT", "RIGHT", "WAIT"][action]
+        action_name = ["UP", "DOWN", "LEFT", "RIGHT", "COLLECT", "RECHARGE", "WAIT"][action]
         print(f"Acao: {action_name} | Recompensa: {reward:.2f} | Bateria: {env.battery}/{env.max_battery}")
         env.render()
         time.sleep(0.5)

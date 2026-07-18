@@ -15,7 +15,7 @@ from env import RobotCollectorEnv
 def train_agents():
     # Sementes experimentais obrigatórias
     seeds = [42, 100, 2026, 777, 999]
-    total_timesteps = 50000  # 50k passos
+    total_timesteps = 75000  # 75k passos por semente
     
     os.makedirs("models", exist_ok=True)
     os.makedirs("results", exist_ok=True)
@@ -77,7 +77,7 @@ def train_agents():
             exploration_fraction=0.2,
             exploration_final_eps=0.02,
             target_update_interval=500,
-            train_freq=8,  # Otimização extrema para CPU
+            train_freq=4,  # Frequência equilibrada para maior estabilidade sob obstáculos
             seed=seed
         )
         

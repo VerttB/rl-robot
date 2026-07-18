@@ -5,7 +5,7 @@ import numpy as np
 from env import RobotCollectorEnv
 
 class QLearningAgent:
-    def __init__(self, actions=5, alpha=0.1, gamma=0.99, epsilon=0.1):
+    def __init__(self, actions=7, alpha=0.1, gamma=0.99, epsilon=0.1):
         self.q_table = {}
         self.actions = actions
         self.alpha = alpha
@@ -15,7 +15,7 @@ class QLearningAgent:
     def get_state_key(self, env):
         # Discretiza o estado
         # A bateria baixa (battery < 12) é mantida
-        # Agora inclui 3 flags de alvos ativos
+        # Inclui 3 flags de alvos ativos
         return (
             int(env.robot_pos[0]),
             int(env.robot_pos[1]),
@@ -48,7 +48,7 @@ class QLearningAgent:
 def train_q_learning(episodes=20000):
     print("--- Treinando Agente Q-Learning Tabular ---")
     env = RobotCollectorEnv()
-    agent = QLearningAgent(actions=5, epsilon=0.3)
+    agent = QLearningAgent(actions=7, epsilon=0.3)
     
     # Epsilon decay
     decay = 0.9995
@@ -85,7 +85,7 @@ def visualize_q_agent(agent):
         action = agent.choose_action(state, train=False)
         _, reward, term, trunc, _ = env.step(action)
         done = term or trunc
-        action_name = ["UP", "DOWN", "LEFT", "RIGHT", "WAIT"][action]
+        action_name = ["UP", "DOWN", "LEFT", "RIGHT", "COLLECT", "RECHARGE", "WAIT"][action]
         print(f"Ação escolhida pelo Q-Agent: {action_name} | Recompensa: {reward:.2f}")
         env.render()
         time.sleep(0.5)

@@ -54,7 +54,7 @@ def run_visualization(agent_type, seed=2026):
         else:
             action = env.action_space.sample()
             
-        action_name = ["UP", "DOWN", "LEFT", "RIGHT", "WAIT"][action]
+        action_name = ["UP", "DOWN", "LEFT", "RIGHT", "COLLECT", "RECHARGE", "WAIT"][action]
         print(f"Ação decidida pelo agente: {action_name}")
         
         obs, reward, term, trunc, _ = env.step(action)

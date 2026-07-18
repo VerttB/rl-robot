@@ -10,8 +10,8 @@ class RobotCollectorEnv(gym.Env):
         self.grid_size = grid_size
         self.max_battery = max_battery
 
-        # 5 actions: 0: Up, 1: Down, 2: Left, 3: Right, 4: Wait
-        self.action_space = spaces.Discrete(5)
+        # 7 actions: 0: Up, 1: Down, 2: Left, 3: Right, 4: Collect, 5: Recharge, 6: Wait
+        self.action_space = spaces.Discrete(7)
 
         # Observation space (16 dimensions):
         # [robot_x, robot_y, battery, 
@@ -33,8 +33,19 @@ class RobotCollectorEnv(gym.Env):
             np.array([0, 7], dtype=np.int32)   # Canto superior direito
         ]
         
-        # Grid de obstáculos vazios por padrão (pode ser populado)
+        # Grid de obstáculos fixos que bloqueiam o caminho direto
         self.obstacles = np.zeros((self.grid_size, self.grid_size), dtype=np.int8)
+        # Barreira horizontal superior
+        self.obstacles[2, 2] = 1
+        self.obstacles[2, 3] = 1
+        self.obstacles[2, 4] = 1
+        self.obstacles[2, 5] = 1
+        
+        # Barreira horizontal inferior
+        self.obstacles[5, 1] = 1
+        self.obstacles[5, 2] = 1
+        self.obstacles[5, 4] = 1
+        self.obstacles[5, 5] = 1
 
     def _get_obs(self):
         # Base observation
@@ -132,18 +143,25 @@ class RobotCollectorEnv(gym.Env):
                     self.robot_pos = new_pos
             else:
                 reward -= 2.0 # Colisão parede
-        elif action == 4: # Wait
+                
+        elif action == 4: # COLLECT (Ação manual)
+            collected = False
+            for idx in range(len(self.target_positions)):
+                if self.targets_active[idx] and np.array_equal(self.robot_pos, self.target_positions[idx]):
+                    self.targets_active[idx] = False
+                    reward += 100.0
+                    collected = True
+            if not collected:
+                reward -= 5.0 # Penalidade por coleta inválida
+                
+        elif action == 5: # RECHARGE (Ação manual)
+            if np.array_equal(self.robot_pos, self.charger_pos):
+                self.battery = self.max_battery
+            else:
+                reward -= 5.0 # Penalidade por recarga fora da estação
+                
+        elif action == 6: # Wait
             reward -= 0.5
-
-        # COLETA AUTOMÁTICA
-        for idx in range(len(self.target_positions)):
-            if self.targets_active[idx] and np.array_equal(self.robot_pos, self.target_positions[idx]):
-                self.targets_active[idx] = False
-                reward += 100.0
-
-        # RECARGA AUTOMÁTICA (Ao passar pela estação)
-        if np.array_equal(self.robot_pos, self.charger_pos):
-            self.battery = self.max_battery
 
         # SUCESSO: Coletou todos os alvos E retornou ao carregador
         all_collected = not any(self.targets_active)

@@ -157,7 +157,7 @@ def save_episode_logs(env, seeds, num_success=3, num_fail=3):
                     f"Pos: ({rx},{ry}) | Bat: {bat} | Ação: {action_name} | Recompensa do Step: {reward:.2f}"
                 )
                 
-            is_success = not any(env.targets_active) and env.battery > 0
+            is_success = term and not any(env.targets_active) and env.battery > 0
             
             log_text = f"PPO Semente {seed} - Episódio {ep} ({'SUCESSO' if is_success else 'FALHA'}) - Recompensa Total: {total_reward:.2f}\n"
             log_text += "\n".join(log_steps) + "\n\n"
