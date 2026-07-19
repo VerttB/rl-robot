@@ -15,10 +15,13 @@ checklist reproduzível para o Robô Coletor.
 - [x] Métricas agregadas, por seed e por episódio.
 - [x] Curvas de aprendizado e demonstração PyGame.
 - [x] Testes automatizados.
-- [ ] Retreinar DQN/PPO após a mudança da observação para 78 elementos.
-- [ ] Executar avaliação final dos três cenários.
-- [ ] Selecionar e analisar três sucessos e três falhas.
+- [x] Retreinar DQN/PPO após a mudança da observação para 78 elementos.
+- [x] Executar avaliação final dos três cenários.
+- [x] Selecionar e analisar três sucessos e três falhas.
 - [ ] Preencher relatório e slides com os resultados finais.
+
+Os 30 modelos finais usam a versão de ambiente `2.2`, cinco seeds e 75 mil
+passos. Modelos de versões anteriores são rejeitados automaticamente.
 
 ## Experimento final
 
@@ -108,3 +111,6 @@ python src/visualize.py --agent ppo --scenario random_all --model-seed 2026 --se
 Durante a arguição, todos devem conseguir explicar a observação de 78 valores,
 as sete ações, cada parcela da recompensa, as diferenças entre DQN/PPO e por que
 a baseline gulosa falha mesmo quando coleta os três objetos.
+
+Consulte `docs/RESULTADOS.md` para a tabela final e a análise crítica pronta
+para adaptação ao relatório e aos slides.

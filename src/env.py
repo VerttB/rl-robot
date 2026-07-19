@@ -6,6 +6,9 @@ from gymnasium import spaces
 import numpy as np
 
 
+ENV_VERSION = "2.2"
+
+
 class RobotCollectorEnv(gym.Env):
     metadata = {
         "render_modes": ["human", "rgb_array", "ansi"],
@@ -84,6 +87,7 @@ class RobotCollectorEnv(gym.Env):
         self.window = None
         self.clock = None
         self.window_size = 640
+        self._distance_cache = {}
 
         # 0: Up, 1: Down, 2: Left, 3: Right,
         # 4: Collect, 5: Recharge, 6: Wait.
@@ -163,9 +167,13 @@ class RobotCollectorEnv(gym.Env):
         return obstacles
 
     def _shortest_path_distance(self, start, goal, obstacles=None):
-        obstacles = self.obstacles if obstacles is None else obstacles
+        use_cache = obstacles is None
+        obstacles = self.obstacles if use_cache else obstacles
         start = tuple(int(value) for value in start)
         goal = tuple(int(value) for value in goal)
+        cache_key = (start, goal)
+        if use_cache and cache_key in self._distance_cache:
+            return self._distance_cache[cache_key]
         if start == goal:
             return 0
 
@@ -184,9 +192,16 @@ class RobotCollectorEnv(gym.Env):
                 if obstacles[next_cell] == 1 or next_cell in visited:
                     continue
                 if next_cell == goal:
-                    return distance + 1
+                    result = distance + 1
+                    if use_cache:
+                        self._distance_cache[cache_key] = result
+                        self._distance_cache[(goal, start)] = result
+                    return result
                 visited.add(next_cell)
                 queue.append((next_cell, distance + 1))
+        if use_cache:
+            self._distance_cache[cache_key] = None
+            self._distance_cache[(goal, start)] = None
         return None
 
     def _feasible_target_cells(self, obstacles):
@@ -288,6 +303,7 @@ class RobotCollectorEnv(gym.Env):
                 continue
 
             self.target_positions = [position.copy() for position in targets]
+            self._distance_cache = {}
             return
 
         raise RuntimeError(
@@ -339,7 +355,19 @@ class RobotCollectorEnv(gym.Env):
         active_indices = [
             index for index, active in enumerate(targets_active) if active
         ]
+        charger_distance = self._shortest_path_distance(
+            position, self.charger_pos
+        )
         if active_indices:
+            # When the remaining energy approaches the return cost, the
+            # station becomes the only shaped objective. This gives learning
+            # agents the same safety signal used by the energy-aware baseline.
+            must_return = (
+                charger_distance is not None
+                and battery <= charger_distance + 4
+            )
+            if must_return:
+                return -float(charger_distance) * 5.0
             distances = [
                 self._shortest_path_distance(
                     position, self.target_positions[index]
@@ -354,18 +382,7 @@ class RobotCollectorEnv(gym.Env):
             )
             target_potential = -float(distance or 0) * 4.0
 
-        if battery < self.max_battery * 0.4 and active_indices:
-            distance = self._shortest_path_distance(
-                position, self.charger_pos
-            )
-            if distance is None:
-                charger_potential = -100.0
-            else:
-                urgency = 1.0 - battery / (self.max_battery * 0.4)
-                charger_potential = -distance * 4.0 * urgency
-        else:
-            charger_potential = 0.0
-        return target_potential + charger_potential
+        return target_potential
 
     def reset(self, seed=None, options=None):
         super().reset(seed=seed)
@@ -424,7 +441,10 @@ class RobotCollectorEnv(gym.Env):
             if not collected:
                 reward -= 5.0
         elif action == 5:
-            if np.array_equal(self.robot_pos, self.charger_pos):
+            if (
+                np.array_equal(self.robot_pos, self.charger_pos)
+                and self.battery < self.max_battery
+            ):
                 self.battery = self.max_battery
                 energy_cost = 0
                 recharged = True
@@ -445,7 +465,7 @@ class RobotCollectorEnv(gym.Env):
         if is_success:
             reward += 50.0
         elif battery_depleted:
-            reward -= 100.0
+            reward -= 300.0
 
         truncated = (
             self.steps_taken >= self.max_steps and not terminated

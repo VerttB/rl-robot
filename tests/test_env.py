@@ -121,6 +121,21 @@ def test_manual_recharge_updates_battery_and_info():
     assert not truncated
 
 
+def test_recharge_at_full_battery_is_invalid_and_costs_energy():
+    env = RobotCollectorEnv(
+        num_targets=1, num_obstacles=0, reward_gamma=1.0
+    )
+    env.reset()
+
+    _, reward, terminated, truncated, info = env.step(5)
+
+    assert env.battery == env.max_battery - 1
+    assert info["recharged"] is False
+    assert reward < -5.0
+    assert not terminated
+    assert not truncated
+
+
 def test_collision_is_reported():
     env = RobotCollectorEnv(num_targets=1, num_obstacles=0)
     env.reset()

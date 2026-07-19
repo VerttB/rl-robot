@@ -10,7 +10,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from baseline import HeuristicAgent, NearestTargetAgent
-from env import RobotCollectorEnv
+from env import ENV_VERSION, RobotCollectorEnv
 
 
 TRAIN_SEEDS = [42, 100, 2026, 777, 999]
@@ -65,6 +65,7 @@ def evaluate_agent(
         while not (terminated or truncated):
             if model is not None:
                 action, _ = model.predict(obs, deterministic=True)
+                action = int(np.asarray(action).item())
             elif heuristic_agent is not None:
                 action = heuristic_agent.get_action()
             else:
@@ -101,9 +102,28 @@ def load_model(algorithm, path):
     return model_class.load(path)
 
 
+def has_current_model_metadata(training_times, algorithm, seed):
+    if training_times.empty or "environment_version" not in training_times:
+        return False
+    matching = training_times[
+        (training_times["algorithm"] == algorithm)
+        & (training_times["seed"].astype(int) == seed)
+    ]
+    return (
+        not matching.empty
+        and str(matching.iloc[-1]["environment_version"]) == ENV_VERSION
+    )
+
+
 def plot_learning_curves(scenario, total_timesteps=75_000):
     result_dir = os.path.join("results", scenario)
     model_dir = os.path.join("models", scenario)
+    training_time_path = os.path.join(result_dir, "training_times.csv")
+    training_times = (
+        pd.read_csv(training_time_path)
+        if os.path.exists(training_time_path)
+        else pd.DataFrame()
+    )
     expected_shape = RobotCollectorEnv(
         scenario=scenario
     ).observation_space.shape
@@ -114,6 +134,10 @@ def plot_learning_curves(scenario, total_timesteps=75_000):
     for algorithm in ("ppo", "dqn"):
         curves = []
         for seed in TRAIN_SEEDS:
+            if not has_current_model_metadata(
+                training_times, algorithm, seed
+            ):
+                continue
             model_path = os.path.join(
                 model_dir, f"{algorithm}_seed_{seed}"
             )
@@ -231,6 +255,14 @@ def evaluate_scenario(scenario, episodes=100, total_timesteps=75_000):
             path = os.path.join(model_dir, f"{algorithm}_seed_{seed}")
             if not os.path.exists(path + ".zip"):
                 continue
+            if not has_current_model_metadata(
+                training_times, algorithm, seed
+            ):
+                print(
+                    f"Skipping model without environment version "
+                    f"{ENV_VERSION}: {path}.zip. Retrain this model."
+                )
+                continue
             model = load_model(algorithm, path)
             if model.observation_space.shape != env.observation_space.shape:
                 print(
@@ -256,7 +288,11 @@ def evaluate_scenario(scenario, episodes=100, total_timesteps=75_000):
             )
             if not training_times.empty:
                 matching_times = training_times[
-                    training_times["algorithm"] == algorithm
+                    (training_times["algorithm"] == algorithm)
+                    & (
+                        training_times["environment_version"].astype(str)
+                        == ENV_VERSION
+                    )
                 ]["duration_seconds"]
                 aggregate["mean_training_seconds"] = matching_times.mean()
             results.append(aggregate)

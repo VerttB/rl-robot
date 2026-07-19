@@ -129,7 +129,8 @@ global sobre o mapa.
 
 Coleta e recarga são explícitas. Recarregar só funciona na estação e pode ser
 feito com a última unidade de energia. Uma recarga válida não consome energia;
-as demais ações consomem uma unidade.
+as demais ações consomem uma unidade. Tentar recarregar com a bateria já cheia
+é inválido, recebe penalidade e consome energia.
 
 ## Recompensa implementada
 
@@ -142,13 +143,16 @@ as demais ações consomem uma unidade.
 | Recarga válida | restaura bateria, sem bônus |
 | Recarga inválida | -5 adicionais |
 | Esperar | -0,5 adicional |
-| Bateria esgotada | -100 |
+| Bateria esgotada | -300 |
 | Coletar tudo e retornar à estação | +50 |
 
 Também é aplicado shaping potencial `gamma * Phi(s') - Phi(s)`, baseado na
 menor distância BFS até os objetos e a estação. Ao contrário de Manhattan, essa
 distância considera os obstáculos e preserva a política ótima sob o desconto
 configurado.
+
+Quando a bateria se aproxima da distância de retorno acrescida de uma margem
+de quatro ações, o potencial passa a apontar exclusivamente para a estação.
 
 ## Finalização
 

@@ -1,0 +1,6 @@
+agent,evaluated_models,episodes,mean_reward,std_reward,success_rate,mean_length,std_length,mean_collisions,collision_rate_per_step,mean_recharges,mean_final_battery,mean_objects_collected,battery_failure_rate,truncation_rate,mean_training_seconds
+Random Baseline,1,100,-331.3221,26.33670789202781,0.0,27.61,7.425489882829281,4.04,14.632379572618616,0.39,0.0,0.05,100.0,0.0,
+Nearest Target Baseline,1,100,15.120000000000063,1.7763568394002505e-15,0.0,24.0,0.0,0.0,0.0,0.0,0.0,3.0,100.0,0.0,
+Energy-aware Heuristic,1,100,363.0399999999999,0.0,100.0,55.0,0.0,0.0,0.0,2.0,1.0,3.0,0.0,0.0,
+PPO - 5 seeds,5,500,26.053999999999775,83.28971355455582,0.0,100.8,38.4,0.0,0.0,7.0,15.2,1.0,20.0,80.0,66.5887408
+DQN - 5 seeds,5,500,-264.578,43.60902952371217,0.0,24.0,0.0,0.8,3.3333333333333335,0.0,0.0,0.4,100.0,0.0,52.1652592

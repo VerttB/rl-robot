@@ -1,11 +1,12 @@
 import argparse
+import csv
 import os
 import time
 
 from stable_baselines3 import DQN, PPO
 
 from baseline import HeuristicAgent, NearestTargetAgent
-from env import RobotCollectorEnv
+from env import ENV_VERSION, RobotCollectorEnv
 
 
 ACTION_NAMES = [
@@ -17,6 +18,24 @@ ACTION_NAMES = [
     "RECHARGE",
     "WAIT",
 ]
+
+
+def model_has_current_environment_version(
+    scenario, agent_type, model_seed
+):
+    metadata_path = os.path.join(
+        "results", scenario, "training_times.csv"
+    )
+    if not os.path.exists(metadata_path):
+        return False
+    with open(metadata_path, newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    return any(
+        row.get("algorithm") == agent_type
+        and int(row.get("seed", -1)) == model_seed
+        and row.get("environment_version") == ENV_VERSION
+        for row in rows
+    )
 
 
 def load_agent(agent_type, env, scenario, model_seed):
@@ -34,6 +53,13 @@ def load_agent(agent_type, env, scenario, model_seed):
         raise FileNotFoundError(
             f"Model not found: {model_path}.zip. Train it with "
             f"'python src/train.py --scenario {scenario}'."
+        )
+    if not model_has_current_environment_version(
+        scenario, agent_type, model_seed
+    ):
+        raise ValueError(
+            f"Model {model_path}.zip was trained with an older environment. "
+            "Retrain it with the current code."
         )
     model_class = PPO if agent_type == "ppo" else DQN
     model = model_class.load(model_path)
