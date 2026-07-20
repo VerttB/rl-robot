@@ -24,13 +24,13 @@ class RobotCollectorEnv(gym.Env):
     def __init__(
         self,
         grid_size=8,
-        max_battery=24,
+        max_battery=28,
         num_targets=3,
         num_obstacles=8,
         scenario="fixed",
         randomize_targets=None,
         randomize_obstacles=None,
-        max_steps=120,
+        max_steps=150,
         generation_attempts=200,
         require_recharge=True,
         reward_gamma=0.99,
@@ -358,16 +358,10 @@ class RobotCollectorEnv(gym.Env):
         charger_distance = self._shortest_path_distance(
             position, self.charger_pos
         )
+        if charger_distance is None:
+            charger_distance = self.grid_size * 2
+
         if active_indices:
-            # When the remaining energy approaches the return cost, the
-            # station becomes the only shaped objective. This gives learning
-            # agents the same safety signal used by the energy-aware baseline.
-            must_return = (
-                charger_distance is not None
-                and battery <= charger_distance + 4
-            )
-            if must_return:
-                return -float(charger_distance) * 5.0
             distances = [
                 self._shortest_path_distance(
                     position, self.target_positions[index]
@@ -375,12 +369,13 @@ class RobotCollectorEnv(gym.Env):
                 for index in active_indices
             ]
             reachable = [distance for distance in distances if distance is not None]
-            target_potential = -min(reachable) * 3.0 if reachable else -100.0
+            target_dist = min(reachable) if reachable else 100.0
+            
+            # Continuous blend with threshold and c2=0.08:
+            battery_deficit = max(0, 12 - battery)
+            return -target_dist * 3.0 - battery_deficit * charger_distance * 0.08
         else:
-            distance = self._shortest_path_distance(
-                position, self.charger_pos
-            )
-            target_potential = -float(distance or 0) * 4.0
+            return -float(charger_distance) * 4.0
 
         return target_potential
 
@@ -463,7 +458,7 @@ class RobotCollectorEnv(gym.Env):
         terminated = battery_depleted or (all_collected and at_charger)
         is_success = terminated and not battery_depleted and all_collected
         if is_success:
-            reward += 50.0
+            reward += 400.0
         elif battery_depleted:
             reward -= 300.0
 

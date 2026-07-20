@@ -1,13 +1,3 @@
 .venv/
 venv/
-results/**
-!results/**/
-!results/**/comparative_results.csv
-!results/**/per_seed_results.csv
-!results/**/episode_results.csv
-!results/**/representative_episodes.csv
-!results/**/training_times.csv
-!results/**/learning_curves.png
-logs/
-models/
 __pycache__/

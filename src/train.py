@@ -87,9 +87,9 @@ def train_agents(
                     "MlpPolicy",
                     env,
                     verbose=0,
-                    learning_rate=1e-3,
+                    learning_rate=3e-4,
                     policy_kwargs={
-                        "net_arch": {"pi": [64, 64], "vf": [64, 64]}
+                        "net_arch": {"pi": [128, 128], "vf": [128, 128]}
                     },
                     n_steps=1024,
                     batch_size=64,
@@ -103,13 +103,13 @@ def train_agents(
                     env,
                     verbose=0,
                     learning_rate=1e-3,
-                    policy_kwargs={"net_arch": [64, 64]},
+                    policy_kwargs={"net_arch": [128, 128]},
                     buffer_size=30_000,
                     learning_starts=1_000,
                     batch_size=64,
                     gamma=0.99,
-                    exploration_fraction=0.2,
-                    exploration_final_eps=0.02,
+                    exploration_fraction=0.5,
+                    exploration_final_eps=0.05,
                     target_update_interval=500,
                     train_freq=4,
                     seed=seed,

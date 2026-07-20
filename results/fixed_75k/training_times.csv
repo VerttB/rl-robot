@@ -1,0 +1,11 @@
+scenario,algorithm,seed,timesteps,duration_seconds,environment_version
+fixed,ppo,42,75000,99.650745,2.2
+fixed,ppo,100,75000,93.678575,2.2
+fixed,ppo,2026,75000,95.082981,2.2
+fixed,ppo,777,75000,94.864388,2.2
+fixed,ppo,999,75000,93.764635,2.2
+fixed,dqn,42,75000,66.970623,2.2
+fixed,dqn,100,75000,66.031828,2.2
+fixed,dqn,2026,75000,64.464807,2.2
+fixed,dqn,777,75000,91.112243,2.2
+fixed,dqn,999,75000,117.603295,2.2
