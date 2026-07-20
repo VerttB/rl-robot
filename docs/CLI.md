@@ -92,14 +92,3 @@ python src/visualize.py [opções]
   ```bash
   python src/visualize.py --agent nearest --scenario fixed --seed 10000 --text
   ```
-
----
-
-## 4. Q-Learning Tabular (`src/q_learning.py`)
-
-Este script treina e depois executa uma demonstração interativa de um agente de Q-Learning Tabular em modo texto no terminal.
-
-```bash
-python src/q_learning.py
-```
-*(Este script não possui parâmetros de linha de comando CLI adicionais, sendo executado de forma direta).*
