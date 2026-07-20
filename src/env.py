@@ -377,8 +377,6 @@ class RobotCollectorEnv(gym.Env):
         else:
             return -float(charger_distance) * 4.0
 
-        return target_potential
-
     def reset(self, seed=None, options=None):
         super().reset(seed=seed)
         if self.randomize_targets or self.randomize_obstacles:
