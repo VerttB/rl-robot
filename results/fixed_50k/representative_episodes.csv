@@ -1,0 +1,40 @@
+agent,training_seed,evaluation_seed,reward,length,success,collisions,recharges,final_battery,objects_collected,battery_depleted,truncated
+DQN,42.0,10000,-294.9652,28,False,2,0,0,0,True,False
+DQN,42.0,10001,-294.9652,28,False,2,0,0,0,True,False
+DQN,42.0,10002,-294.9652,28,False,2,0,0,0,True,False
+DQN,100.0,10000,-293.124,28,False,1,0,0,0,True,False
+DQN,100.0,10001,-293.124,28,False,1,0,0,0,True,False
+DQN,100.0,10002,-293.124,28,False,1,0,0,0,True,False
+DQN,777.0,10000,-289.8952,28,False,0,0,0,0,True,False
+DQN,777.0,10001,-289.8952,28,False,0,0,0,0,True,False
+DQN,777.0,10002,-289.8952,28,False,0,0,0,0,True,False
+DQN,999.0,10000,-295.2956,28,False,2,0,0,0,True,False
+DQN,999.0,10001,-295.2956,28,False,2,0,0,0,True,False
+DQN,999.0,10002,-295.2956,28,False,2,0,0,0,True,False
+DQN,2026.0,10000,-289.1744,28,False,0,0,0,0,True,False
+DQN,2026.0,10001,-289.1744,28,False,0,0,0,0,True,False
+DQN,2026.0,10002,-289.1744,28,False,0,0,0,0,True,False
+Energy-aware Heuristic,,10000,711.6371999999999,46,True,0,1,7,3,False,False
+Energy-aware Heuristic,,10001,711.6371999999999,46,True,0,1,7,3,False,False
+Energy-aware Heuristic,,10002,711.6371999999999,46,True,0,1,7,3,False,False
+Nearest Target Baseline,,10000,10.307999999999993,28,False,0,0,0,3,True,False
+Nearest Target Baseline,,10001,10.307999999999993,28,False,0,0,0,3,True,False
+Nearest Target Baseline,,10002,10.307999999999993,28,False,0,0,0,3,True,False
+PPO,42.0,10000,-230.2384,28,False,19,0,0,1,True,False
+PPO,42.0,10001,-230.2384,28,False,19,0,0,1,True,False
+PPO,42.0,10002,-230.2384,28,False,19,0,0,1,True,False
+PPO,100.0,10000,-217.95080000000002,28,False,14,0,0,1,True,False
+PPO,100.0,10001,-217.95080000000002,28,False,14,0,0,1,True,False
+PPO,100.0,10002,-217.95080000000002,28,False,14,0,0,1,True,False
+PPO,777.0,10000,-230.2384,28,False,19,0,0,1,True,False
+PPO,777.0,10001,-230.2384,28,False,19,0,0,1,True,False
+PPO,777.0,10002,-230.2384,28,False,19,0,0,1,True,False
+PPO,999.0,10000,-223.27120000000002,28,False,16,0,0,1,True,False
+PPO,999.0,10001,-223.27120000000002,28,False,16,0,0,1,True,False
+PPO,999.0,10002,-223.27120000000002,28,False,16,0,0,1,True,False
+PPO,2026.0,10000,-230.49919999999997,28,False,19,0,0,1,True,False
+PPO,2026.0,10001,-230.49919999999997,28,False,19,0,0,1,True,False
+PPO,2026.0,10002,-230.49919999999997,28,False,19,0,0,1,True,False
+Random Baseline,,10000,-359.00480000000005,51,False,10,1,0,0,True,False
+Random Baseline,,10001,-342.5512,28,False,3,0,0,0,True,False
+Random Baseline,,10002,-338.8972,28,False,5,0,0,0,True,False

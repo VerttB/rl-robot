@@ -1,255 +1,344 @@
+import argparse
 import os
+
+import matplotlib
 import numpy as np
 import pandas as pd
-import matplotlib
-matplotlib.use('Agg')
+from stable_baselines3 import DQN, PPO
+
+matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from stable_baselines3 import PPO, DQN
-from env import RobotCollectorEnv
-from baseline import HeuristicAgent
 
-def evaluate_agent(agent_name, env, model_path=None, heuristic_agent=None, num_episodes=50):
-    rewards = []
-    lengths = []
-    successes = 0
+from baseline import HeuristicAgent, NearestTargetAgent
+from env import ENV_VERSION, RobotCollectorEnv
 
-    model = None
-    if model_path:
-        if "ppo" in model_path:
-            model = PPO.load(model_path)
-        else:
-            model = DQN.load(model_path)
 
-    for _ in range(num_episodes):
-        obs, _ = env.reset()
-        done = False
-        total_reward = 0
-        steps = 0
-        
-        while not done:
-            if model:
-                action, _ = model.predict(obs, deterministic=True)
-            elif heuristic_agent:
-                # Baseline Heurística
-                action = heuristic_agent.get_action()
-            else:
-                # Baseline Aleatória
-                action = env.action_space.sample()
-                
-            obs, reward, term, trunc, _ = env.step(action)
-            total_reward += reward
-            steps += 1
-            done = term or trunc
-            
-        rewards.append(total_reward)
-        lengths.append(steps)
-        if term and not any(env.targets_active) and env.battery > 0:
-            successes += 1
+TRAIN_SEEDS = [42, 100, 2026, 777, 999]
+EVALUATION_SEED_START = 10_000
 
-    mean_reward = np.mean(rewards)
-    std_reward = np.std(rewards)
-    success_rate = (successes / num_episodes) * 100
-    mean_length = np.mean(lengths)
-    
+
+def summarize_episodes(agent_name, records):
+    frame = pd.DataFrame(records)
+    total_steps = max(int(frame["length"].sum()), 1)
+    evaluated_models = int(frame["training_seed"].nunique())
     return {
         "agent": agent_name,
-        "mean_reward": mean_reward,
-        "std_reward": std_reward,
-        "success_rate": success_rate,
-        "mean_length": mean_length
+        "evaluated_models": max(evaluated_models, 1),
+        "episodes": len(frame),
+        "mean_reward": frame["reward"].mean(),
+        "std_reward": frame["reward"].std(ddof=0),
+        "success_rate": 100.0 * frame["success"].mean(),
+        "mean_length": frame["length"].mean(),
+        "std_length": frame["length"].std(ddof=0),
+        "mean_collisions": frame["collisions"].mean(),
+        "collision_rate_per_step": (
+            100.0 * frame["collisions"].sum() / total_steps
+        ),
+        "mean_recharges": frame["recharges"].mean(),
+        "mean_final_battery": frame["final_battery"].mean(),
+        "mean_objects_collected": frame["objects_collected"].mean(),
+        "battery_failure_rate": 100.0 * frame["battery_depleted"].mean(),
+        "truncation_rate": 100.0 * frame["truncated"].mean(),
     }
 
-def plot_learning_curves():
-    seeds = [42, 100, 2026, 777, 999]
-    algos = ["ppo", "dqn"]
-    
-    plt.figure(figsize=(10, 6))
-    
-    # Grid de passos para interpolação
-    common_timesteps = np.linspace(0, 100000, 100)
-    
+
+def evaluate_agent(
+    agent_name,
+    env,
+    evaluation_seeds,
+    model=None,
+    heuristic_agent=None,
+    training_seed=None,
+):
+    records = []
+
+    for seed in evaluation_seeds:
+        obs, _ = env.reset(seed=seed)
+        env.action_space.seed(seed)
+        terminated = False
+        truncated = False
+        episode_reward = 0.0
+        steps = 0
+        collisions = 0
+        recharges = 0
+
+        while not (terminated or truncated):
+            if model is not None:
+                action, _ = model.predict(obs, deterministic=True)
+                action = int(np.asarray(action).item())
+            elif heuristic_agent is not None:
+                action = heuristic_agent.get_action()
+            else:
+                action = env.action_space.sample()
+
+            obs, reward, terminated, truncated, info = env.step(action)
+            episode_reward += reward
+            steps += 1
+            collisions += int(info["collision"])
+            recharges += int(info["recharged"])
+
+        records.append(
+            {
+                "agent": agent_name,
+                "training_seed": training_seed,
+                "evaluation_seed": seed,
+                "reward": episode_reward,
+                "length": steps,
+                "success": bool(info["is_success"]),
+                "collisions": collisions,
+                "recharges": recharges,
+                "final_battery": max(env.battery, 0),
+                "objects_collected": info["objects_collected"],
+                "battery_depleted": bool(info["battery_depleted"]),
+                "truncated": bool(truncated),
+            }
+        )
+
+    return summarize_episodes(agent_name, records), records
+
+
+def load_model(algorithm, path):
+    model_class = PPO if algorithm == "ppo" else DQN
+    return model_class.load(path)
+
+
+def has_current_model_metadata(training_times, algorithm, seed):
+    if training_times.empty or "environment_version" not in training_times:
+        return False
+    matching = training_times[
+        (training_times["algorithm"] == algorithm)
+        & (training_times["seed"].astype(int) == seed)
+    ]
+    return (
+        not matching.empty
+        and str(matching.iloc[-1]["environment_version"]) == ENV_VERSION
+    )
+
+
+def plot_learning_curves(scenario, total_timesteps=75_000):
+    result_dir = os.path.join("results", scenario)
+    model_dir = os.path.join("models", scenario)
+    training_time_path = os.path.join(result_dir, "training_times.csv")
+    training_times = (
+        pd.read_csv(training_time_path)
+        if os.path.exists(training_time_path)
+        else pd.DataFrame()
+    )
+    expected_shape = RobotCollectorEnv(
+        scenario=scenario
+    ).observation_space.shape
+    common_timesteps = np.linspace(0, total_timesteps, 100)
     colors = {"ppo": "blue", "dqn": "orange"}
-    labels = {"ppo": "PPO (Média)", "dqn": "DQN (Média)"}
-    
-    for algo in algos:
-        all_curves = []
-        valid_seeds = 0
-        
-        for seed in seeds:
-            file_path = f"results/{algo}_seed_{seed}.monitor.csv"
-            if not os.path.exists(file_path):
-                print(f"Log do monitor não encontrado: {file_path}")
+    plt.figure(figsize=(10, 6))
+
+    for algorithm in ("ppo", "dqn"):
+        curves = []
+        for seed in TRAIN_SEEDS:
+            if not has_current_model_metadata(
+                training_times, algorithm, seed
+            ):
                 continue
-                
-            # Ler o log pulando a linha do cabeçalho de comentário da SB3
-            df = pd.read_csv(file_path, skiprows=1)
-            if len(df) == 0:
+            model_path = os.path.join(
+                model_dir, f"{algorithm}_seed_{seed}"
+            )
+            if not os.path.exists(model_path + ".zip"):
                 continue
-                
-            df['timesteps'] = df['l'].cumsum()
-            
-            # Suavização por média móvel
-            df['smoothed_r'] = df['r'].rolling(window=min(20, len(df)), min_periods=1).mean()
-            
-            # Interpolar para o grid comum de timesteps
-            xp = df['timesteps'].values
-            yp = df['smoothed_r'].values
-            
-            # Garante ordenação para a interpolação
-            sort_idx = np.argsort(xp)
-            xp, yp = xp[sort_idx], yp[sort_idx]
-            
-            interp_y = np.interp(common_timesteps, xp, yp, left=0.0)
-            all_curves.append(interp_y)
-            valid_seeds += 1
-            
-        if valid_seeds > 0:
-            all_curves = np.array(all_curves)
-            mean_curve = np.mean(all_curves, axis=0)
-            std_curve = np.std(all_curves, axis=0)
-            
-            plt.plot(common_timesteps, mean_curve, color=colors[algo], label=labels[algo], linewidth=2)
-            plt.fill_between(common_timesteps, mean_curve - std_curve, mean_curve + std_curve, 
-                             color=colors[algo], alpha=0.15)
-            
-    plt.title("Curvas de Aprendizado (Média das 5 Sementes)", fontsize=14, fontweight='bold')
-    plt.xlabel("Passos de Treinamento (Timesteps)", fontsize=12)
-    plt.ylabel("Recompensa Média Suavizada por Episódio", fontsize=12)
+            model = load_model(algorithm, model_path)
+            if model.observation_space.shape != expected_shape:
+                continue
+            path = os.path.join(
+                result_dir, f"{algorithm}_seed_{seed}.monitor.csv"
+            )
+            if not os.path.exists(path):
+                continue
+            frame = pd.read_csv(path, skiprows=1)
+            if frame.empty:
+                continue
+            frame["timesteps"] = frame["l"].cumsum()
+            frame["smoothed_reward"] = frame["r"].rolling(
+                window=min(20, len(frame)), min_periods=1
+            ).mean()
+            xp = frame["timesteps"].to_numpy()
+            yp = frame["smoothed_reward"].to_numpy()
+            valid = common_timesteps <= xp[-1]
+            curve = np.full(common_timesteps.shape, np.nan)
+            curve[valid] = np.interp(common_timesteps[valid], xp, yp)
+            curves.append(curve)
+
+        if curves:
+            curves = np.asarray(curves)
+            valid_columns = np.any(~np.isnan(curves), axis=0)
+            x_values = common_timesteps[valid_columns]
+            valid_curves = curves[:, valid_columns]
+            mean = np.nanmean(valid_curves, axis=0)
+            std = np.nanstd(valid_curves, axis=0)
+            plt.plot(
+                x_values,
+                mean,
+                color=colors[algorithm],
+                label=algorithm.upper(),
+            )
+            plt.fill_between(
+                x_values,
+                mean - std,
+                mean + std,
+                color=colors[algorithm],
+                alpha=0.15,
+            )
+
+    plt.title(f"Curvas de aprendizado — {scenario}")
+    plt.xlabel("Passos de treinamento")
+    plt.ylabel("Recompensa média suavizada")
     plt.grid(True, linestyle="--", alpha=0.6)
-    plt.legend(fontsize=11)
-    
-    os.makedirs("results", exist_ok=True)
-    plt.savefig("results/learning_curves.png", dpi=300, bbox_inches='tight')
-    print("Gráfico salvo em results/learning_curves.png")
+    handles, _ = plt.gca().get_legend_handles_labels()
+    if handles:
+        plt.legend()
+    else:
+        plt.text(
+            0.5,
+            0.5,
+            "No compatible trained models yet",
+            ha="center",
+            va="center",
+            transform=plt.gca().transAxes,
+        )
+    os.makedirs(result_dir, exist_ok=True)
+    plt.savefig(
+        os.path.join(result_dir, "learning_curves.png"),
+        dpi=300,
+        bbox_inches="tight",
+    )
     plt.close()
 
-def save_episode_logs(env, seeds, num_success=3, num_fail=3):
-    success_logs = []
-    fail_logs = []
-    
-    for seed in seeds:
-        model_path = f"models/ppo_seed_{seed}"
-        if not os.path.exists(model_path + ".zip"):
-            continue
-        model = PPO.load(model_path)
-        
-        # Executa múltiplos episódios
-        for ep in range(50):
-            if len(success_logs) >= num_success and len(fail_logs) >= num_fail:
-                break
-                
-            obs, _ = env.reset()
-            done = False
-            log_steps = []
-            total_reward = 0
-            
-            while not done:
-                action, _ = model.predict(obs, deterministic=True)
-                rx, ry = env.robot_pos
-                bat = env.battery
-                action_name = ["UP", "DOWN", "LEFT", "RIGHT", "COLLECT", "RECHARGE", "WAIT"][action]
-                
-                obs, reward, term, trunc, _ = env.step(action)
-                total_reward += reward
-                done = term or trunc
-                
-                log_steps.append(
-                    f"Pos: ({rx},{ry}) | Bat: {bat} | Ação: {action_name} | Recompensa do Step: {reward:.2f}"
+
+def evaluate_scenario(scenario, episodes=100, total_timesteps=75_000):
+    if episodes <= 0:
+        raise ValueError("episodes must be positive")
+    evaluation_seeds = list(
+        range(EVALUATION_SEED_START, EVALUATION_SEED_START + episodes)
+    )
+    result_dir = os.path.join("results", scenario)
+    model_dir = os.path.join("models", scenario)
+    os.makedirs(result_dir, exist_ok=True)
+    env = RobotCollectorEnv(scenario=scenario)
+    results = []
+    per_seed_results = []
+    episode_records = []
+
+    baseline_specs = [
+        ("Random Baseline", None),
+        ("Nearest Target Baseline", NearestTargetAgent(env)),
+        ("Energy-aware Heuristic", HeuristicAgent(env)),
+    ]
+    for agent_name, baseline_agent in baseline_specs:
+        summary, records = evaluate_agent(
+            agent_name,
+            env,
+            evaluation_seeds,
+            heuristic_agent=baseline_agent,
+        )
+        results.append(summary)
+        per_seed_results.append(summary)
+        episode_records.extend(records)
+
+    training_time_path = os.path.join(result_dir, "training_times.csv")
+    training_times = (
+        pd.read_csv(training_time_path)
+        if os.path.exists(training_time_path)
+        else pd.DataFrame()
+    )
+
+    for algorithm in ("ppo", "dqn"):
+        seed_summaries = []
+        algorithm_records = []
+        for seed in TRAIN_SEEDS:
+            path = os.path.join(model_dir, f"{algorithm}_seed_{seed}")
+            if not os.path.exists(path + ".zip"):
+                continue
+            if not has_current_model_metadata(
+                training_times, algorithm, seed
+            ):
+                print(
+                    f"Skipping model without environment version "
+                    f"{ENV_VERSION}: {path}.zip. Retrain this model."
                 )
-                
-            is_success = term and not any(env.targets_active) and env.battery > 0
-            
-            log_text = f"PPO Semente {seed} - Episódio {ep} ({'SUCESSO' if is_success else 'FALHA'}) - Recompensa Total: {total_reward:.2f}\n"
-            log_text += "\n".join(log_steps) + "\n\n"
-            
-            if is_success and len(success_logs) < num_success:
-                success_logs.append(log_text)
-            elif not is_success and len(fail_logs) < num_fail:
-                fail_logs.append(log_text)
-                
-    with open("results/episode_logs.txt", "w", encoding="utf-8") as f:
-        f.write("=== LOGS DE EPISÓDIOS BEM-SUCEDIDOS ===\n\n")
-        f.write("".join(success_logs))
-        f.write("\n=== LOGS DE EPISÓDIOS COM FALHA ===\n\n")
-        f.write("".join(fail_logs))
-        
-    print("Logs de episódios salvos em results/episode_logs.txt")
+                continue
+            model = load_model(algorithm, path)
+            if model.observation_space.shape != env.observation_space.shape:
+                print(
+                    f"Skipping incompatible model {path}.zip: expected "
+                    f"observation {env.observation_space.shape}, found "
+                    f"{model.observation_space.shape}. Retrain this model."
+                )
+                continue
+            summary, records = evaluate_agent(
+                algorithm.upper(),
+                env,
+                evaluation_seeds,
+                model=model,
+                training_seed=seed,
+            )
+            summary["training_seed"] = seed
+            seed_summaries.append(summary)
+            algorithm_records.extend(records)
+        if seed_summaries:
+            aggregate = summarize_episodes(
+                f"{algorithm.upper()} - {len(seed_summaries)} seeds",
+                algorithm_records,
+            )
+            if not training_times.empty:
+                matching_times = training_times[
+                    (training_times["algorithm"] == algorithm)
+                    & (
+                        training_times["environment_version"].astype(str)
+                        == ENV_VERSION
+                    )
+                ]["duration_seconds"]
+                aggregate["mean_training_seconds"] = matching_times.mean()
+            results.append(aggregate)
+            per_seed_results.extend(seed_summaries)
+            episode_records.extend(algorithm_records)
+
+    summary_frame = pd.DataFrame(results)
+    summary_frame.to_csv(
+        os.path.join(result_dir, "comparative_results.csv"), index=False
+    )
+    pd.DataFrame(per_seed_results).to_csv(
+        os.path.join(result_dir, "per_seed_results.csv"), index=False
+    )
+    episode_frame = pd.DataFrame(episode_records)
+    episode_frame.to_csv(
+        os.path.join(result_dir, "episode_results.csv"), index=False
+    )
+
+    representative = []
+    for _, group in episode_frame.groupby(
+        ["agent", "training_seed"], dropna=False
+    ):
+        representative.append(group[group["success"]].head(3))
+        representative.append(group[~group["success"]].head(3))
+    pd.concat(representative, ignore_index=True).to_csv(
+        os.path.join(result_dir, "representative_episodes.csv"),
+        index=False,
+    )
+
+    print(summary_frame.to_string(index=False))
+    plot_learning_curves(scenario, total_timesteps)
+    env.close()
+
+
+def parse_args():
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--scenario",
+        choices=RobotCollectorEnv.SCENARIOS,
+        default="random_all",
+    )
+    parser.add_argument("--episodes", type=int, default=100)
+    parser.add_argument("--timesteps", type=int, default=75_000)
+    return parser.parse_args()
+
 
 if __name__ == "__main__":
-    env = RobotCollectorEnv()
-    seeds = [42, 100, 2026, 777, 999]
-    
-    print("--- Iniciando Avaliação Geral de Desempenho ---")
-    results = []
-    
-    # 1. Avaliar Baseline Aleatória
-    print("Avaliando Baseline Aleatória...")
-    res_rand = evaluate_agent("Random Baseline", env, num_episodes=50)
-    results.append(res_rand)
-    
-    # 2. Avaliar Baseline Heurística
-    print("Avaliando Baseline Heurística...")
-    heuristic = HeuristicAgent(env)
-    res_heur = evaluate_agent("Heuristic Baseline", env, heuristic_agent=heuristic, num_episodes=50)
-    results.append(res_heur)
-    
-    # 3. Avaliar PPO (Média das sementes)
-    ppo_results = []
-    print("Avaliando PPO (5 Sementes)...")
-    for seed in seeds:
-        model_path = f"models/ppo_seed_{seed}"
-        if os.path.exists(model_path + ".zip"):
-            res = evaluate_agent(f"PPO (Seed {seed})", env, model_path=model_path, num_episodes=20)
-            ppo_results.append(res)
-            
-    if ppo_results:
-        rewards = [r["mean_reward"] for r in ppo_results]
-        lengths = [r["mean_length"] for r in ppo_results]
-        success_rates = [r["success_rate"] for r in ppo_results]
-        results.append({
-            "agent": "PPO (Médio - 5 Seeds)",
-            "mean_reward": np.mean(rewards),
-            "std_reward": np.std(rewards),
-            "success_rate": np.mean(success_rates),
-            "mean_length": np.mean(lengths)
-        })
-        
-    # 4. Avaliar DQN (Média das sementes)
-    dqn_results = []
-    print("Avaliando DQN (5 Sementes)...")
-    for seed in seeds:
-        model_path = f"models/dqn_seed_{seed}"
-        if os.path.exists(model_path + ".zip"):
-            res = evaluate_agent(f"DQN (Seed {seed})", env, model_path=model_path, num_episodes=20)
-            dqn_results.append(res)
-            
-    if dqn_results:
-        rewards = [r["mean_reward"] for r in dqn_results]
-        lengths = [r["mean_length"] for r in dqn_results]
-        success_rates = [r["success_rate"] for r in dqn_results]
-        results.append({
-            "agent": "DQN (Médio - 5 Seeds)",
-            "mean_reward": np.mean(rewards),
-            "std_reward": np.std(rewards),
-            "success_rate": np.mean(success_rates),
-            "mean_length": np.mean(lengths)
-        })
-        
-    # Exibir Tabela de Resultados
-    df_results = pd.DataFrame(results)
-    print("\n" + "="*60)
-    print("TABELA COMPARATIVA DE RESULTADOS")
-    print("="*60)
-    print(df_results.to_string(index=False))
-    print("="*60)
-    
-    # Salvar tabela como CSV
-    df_results.to_csv("results/comparative_results.csv", index=False)
-    
-    # Geração dos Gráficos
-    print("\nGerando gráficos de aprendizado...")
-    plot_learning_curves()
-    
-    # Salvar logs detalhados vasculhando todas as sementes do PPO
-    print("\nGerando logs detalhados de episódios...")
-    save_episode_logs(env, seeds)
+    args = parse_args()
+    evaluate_scenario(args.scenario, args.episodes, args.timesteps)
