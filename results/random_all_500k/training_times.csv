@@ -1,0 +1,11 @@
+scenario,algorithm,seed,timesteps,duration_seconds,environment_version
+random_all,ppo,2026,500000,4321.905387,2.2
+random_all,ppo,42,500000,4365.279408,2.2
+random_all,ppo,777,500000,5770.322414,2.2
+random_all,ppo,999,500000,5900.670447,2.2
+random_all,ppo,100,500000,7550.443506,2.2
+random_all,dqn,42,500000,6633.361621,2.2
+random_all,dqn,100,500000,6635.847516,2.2
+random_all,dqn,2026,500000,8461.752779,2.2
+random_all,dqn,777,500000,8476.077078,2.2
+random_all,dqn,999,500000,7794.680322,2.2

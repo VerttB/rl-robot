@@ -1,0 +1,43 @@
+agent,training_seed,evaluation_seed,reward,length,success,collisions,recharges,final_battery,objects_collected,battery_depleted,truncated
+DQN,42.0,10000,-347.6544,28,False,26,0,0,0,True,False
+DQN,42.0,10001,-313.4572,28,False,0,0,0,0,True,False
+DQN,42.0,10002,-289.9112,28,False,0,0,0,0,True,False
+DQN,100.0,10000,-344.8516,28,False,25,0,0,0,True,False
+DQN,100.0,10001,-302.38,28,False,0,0,0,0,True,False
+DQN,100.0,10002,-291.4832,28,False,0,0,0,0,True,False
+DQN,777.0,10000,-306.4872,28,False,0,0,0,0,True,False
+DQN,777.0,10001,-303.4172,28,False,0,0,0,0,True,False
+DQN,777.0,10002,-293.9576,28,False,0,0,0,0,True,False
+DQN,999.0,10000,-294.5612,28,False,0,0,0,0,True,False
+DQN,999.0,10001,-313.7668,28,False,7,0,0,0,True,False
+DQN,999.0,10002,-304.35999999999996,28,False,0,0,0,0,True,False
+DQN,2026.0,10000,-307.8344,28,False,0,0,0,0,True,False
+DQN,2026.0,10001,-305.1128,28,False,0,0,0,0,True,False
+DQN,2026.0,10002,-300.47999999999996,28,False,0,0,0,0,True,False
+Energy-aware Heuristic,,10000,706.978,30,True,0,1,19,3,False,False
+Energy-aware Heuristic,,10001,702.4699999999999,36,True,0,1,7,3,False,False
+Energy-aware Heuristic,,10002,710.4199999999998,34,True,0,1,11,3,False,False
+Nearest Target Baseline,,10000,706.978,30,True,0,1,19,3,False,False
+Nearest Target Baseline,,10011,710.108,32,True,0,1,19,3,False,False
+Nearest Target Baseline,,10051,706.69,30,True,0,1,6,3,False,False
+Nearest Target Baseline,,10001,1.6831999999999425,28,False,0,0,0,3,True,False
+Nearest Target Baseline,,10002,10.195999999999913,28,False,0,0,0,3,True,False
+Nearest Target Baseline,,10003,13.51079999999996,28,False,0,0,0,3,True,False
+PPO,42.0,10000,-16.499999999999975,150,False,0,30,28,0,False,True
+PPO,42.0,10001,-26.549999999999983,150,False,0,21,25,0,False,True
+PPO,42.0,10002,-13.799999999999912,150,False,0,30,28,0,False,True
+PPO,100.0,10000,-16.319999999999986,150,False,0,11,21,0,False,True
+PPO,100.0,10001,-26.549999999999983,150,False,0,21,25,0,False,True
+PPO,100.0,10002,-11.099999999999927,150,False,0,11,21,0,False,True
+PPO,777.0,10000,-76.49999999999993,150,False,0,30,28,0,False,True
+PPO,777.0,10001,-75.50000000000009,150,False,0,50,28,0,False,True
+PPO,777.0,10002,-49.499999999999766,150,False,0,75,28,0,False,True
+PPO,999.0,10000,-16.499999999999975,150,False,0,21,25,0,False,True
+PPO,999.0,10001,-23.699999999999978,150,False,0,30,28,0,False,True
+PPO,999.0,10002,-10.199999999999903,150,False,0,30,28,0,False,True
+PPO,2026.0,10000,-78.99999999999993,150,False,0,25,28,0,False,True
+PPO,2026.0,10001,-82.0000000000001,150,False,0,37,26,0,False,True
+PPO,2026.0,10002,-80.49999999999976,150,False,0,13,21,0,False,True
+Random Baseline,,10000,-225.09599999999998,28,False,1,0,0,1,True,False
+Random Baseline,,10001,-351.7468,28,False,2,0,0,0,True,False
+Random Baseline,,10002,-334.55240000000003,28,False,3,0,0,0,True,False
